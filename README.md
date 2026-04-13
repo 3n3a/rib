@@ -47,11 +47,61 @@ bun run --cwd packages/cli compile
 # → packages/cli/dist/rib(.exe)
 ```
 
+### Windows: one-shot installer
+
+There's a PowerShell installer (`install.ps1`) that does everything machine-wide in one step:
+builds (if needed), copies `rib.exe` into your PATH, stages the unpacked extension, creates
+a shared machine-wide config, and registers a scheduled task that runs the bridge as SYSTEM
+at boot.
+
+```powershell
+# From the repo root. UAC will prompt — admin is required.
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+What you get:
+
+| Thing | Path |
+| --- | --- |
+| CLI binary (on PATH) | `C:\Program Files\rib\bin\rib.exe` |
+| Unpacked extension  | `C:\Program Files\rib\extension\` |
+| Shared config + token | `C:\ProgramData\rib\config.json` |
+| Background service  | Scheduled Task `rib-bridge` (SYSTEM, triggered at boot) |
+| Service logs        | Event Viewer → Applications and Services Logs → Microsoft → Windows → TaskScheduler |
+
+> We use a SYSTEM-scope Scheduled Task rather than a `sc.exe`-style Windows Service
+> because the bridge doesn't implement the Service Control Manager protocol. Functionally
+> it's identical — starts with the machine, survives logoff, no console window — and it's
+> native Windows so there's no NSSM/WinSW dependency.
+
+After the installer finishes it prints the shared token. Paste it into the extension's
+Options page (step below).
+
+Common installer flags:
+```powershell
+.\install.ps1                        # install or update
+.\install.ps1 -SkipBuild             # if you've already built dist/
+.\install.ps1 -NoService             # files + PATH only, no scheduled task
+.\install.ps1 -Uninstall             # remove files + task (keep config)
+.\install.ps1 -Uninstall -Purge      # also delete C:\ProgramData\rib
+.\install.ps1 -InstallDir 'D:\rib'   # override install root
+```
+
+Service management from PowerShell (or `taskschd.msc`):
+```powershell
+Get-ScheduledTask rib-bridge | Get-ScheduledTaskInfo
+Stop-ScheduledTask  rib-bridge
+Start-ScheduledTask rib-bridge
+Unregister-ScheduledTask rib-bridge -Confirm:$false
+```
+
 ## Load the extension
 
 1. Open `chrome://extensions`.
 2. Enable "Developer mode".
-3. Click "Load unpacked" and choose `packages/extension/dist`.
+3. Click "Load unpacked" and choose the extension folder:
+   - installer path: `C:\Program Files\rib\extension`
+   - dev path:       `packages/extension/dist`
 
 ## Pair the extension with the bridge
 
@@ -74,8 +124,13 @@ Open the extension's options page (right-click its toolbar icon → Options) and
 - Click **Save**, then **Test connection** to confirm.
 
 The config file lives at:
-- Windows: `%APPDATA%\rib\config.json`
-- macOS/Linux: `~/.config/rib/config.json`
+- Windows (installer):  `C:\ProgramData\rib\config.json` (machine-wide, shared with the service)
+- Windows (per-user):   `%APPDATA%\rib\config.json`
+- macOS/Linux:          `~/.config/rib/config.json`
+
+If both a machine-wide and a per-user config exist on Windows, the machine-wide
+one wins — this is how the CLI and the SYSTEM-scope bridge service agree on
+the same token. Set `RIB_CONFIG_DIR` to override explicitly.
 
 ## Running the bridge
 

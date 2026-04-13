@@ -11,7 +11,14 @@ export interface RibConfig {
 }
 
 export function configDir(): string {
+  // Explicit override (used by the install.ps1 service to force ProgramData).
+  if (process.env.RIB_CONFIG_DIR) return process.env.RIB_CONFIG_DIR;
   if (process.platform === "win32") {
+    // Prefer %ProgramData%\rib when a machine-wide config exists — lets the
+    // SYSTEM-scope background service and the user-scope CLI share one token.
+    const programData = process.env.PROGRAMDATA ?? "C:\\ProgramData";
+    const shared = join(programData, "rib");
+    if (existsSync(join(shared, "config.json"))) return shared;
     const base = process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
     return join(base, "rib");
   }
