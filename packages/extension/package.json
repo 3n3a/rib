@@ -1,0 +1,13 @@
+{
+  "name": "@rib/extension",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "bun run build.ts"
+  },
+  "dependencies": {
+    "@rib/protocol": "workspace:*",
+    "zod": "^3.23.0"
+  }
+}

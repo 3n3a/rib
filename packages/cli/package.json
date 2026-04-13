@@ -1,0 +1,16 @@
+{
+  "name": "@rib/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "rib": "./src/main.ts"
+  },
+  "scripts": {
+    "build": "bun build ./src/main.ts --outfile ./dist/rib.js --target bun --format esm",
+    "compile": "bun build ./src/main.ts --outfile ./dist/rib --compile --target bun"
+  },
+  "dependencies": {
+    "@rib/bridge": "workspace:*",
+    "@rib/protocol": "workspace:*"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@rib/bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts"
+  },
+  "scripts": {
+    "build": "bun build ./src/index.ts --outdir ./dist --target bun --format esm"
+  },
+  "dependencies": {
+    "@rib/protocol": "workspace:*",
+    "zod": "^3.23.0"
+  }
+}

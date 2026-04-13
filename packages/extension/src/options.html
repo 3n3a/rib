@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>rib — options</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      }
+      body {
+        max-width: 520px;
+        margin: 24px auto;
+        padding: 0 16px;
+      }
+      h1 { font-size: 20px; margin-bottom: 4px; }
+      .sub { color: #888; margin-bottom: 24px; }
+      label { display: block; margin-top: 16px; font-weight: 600; }
+      input[type="text"], input[type="password"] {
+        width: 100%; padding: 6px 8px; box-sizing: border-box;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+      }
+      .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+      .row input[type="checkbox"] { width: 16px; height: 16px; }
+      button {
+        margin-top: 24px; padding: 8px 14px; font-size: 14px;
+        cursor: pointer;
+      }
+      .status {
+        margin-top: 16px; padding: 8px 12px; border-radius: 4px;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+      }
+      .ok { background: #e6f4ea; color: #137333; }
+      .bad { background: #fce8e6; color: #c5221f; }
+    </style>
+  </head>
+  <body>
+    <h1>rib — Requests In Browser</h1>
+    <div class="sub">Point this extension at your local bridge. Paste the token from your config file.</div>
+
+    <label for="bridge">Bridge WebSocket URL</label>
+    <input id="bridge" type="text" />
+
+    <label for="token">Shared token</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" />
+    <div class="sub" style="margin-top:4px;font-size:12px;">
+      Get it with <code>rib token</code>, or find it in your config file.
+    </div>
+
+    <div class="row">
+      <input id="autoOpen" type="checkbox" />
+      <label for="autoOpen" style="margin:0;">Auto-open a tab if the origin isn't already open</label>
+    </div>
+    <div class="row">
+      <input id="closeAuto" type="checkbox" />
+      <label for="closeAuto" style="margin:0;">Close auto-opened tabs after the request</label>
+    </div>
+
+    <button id="save">Save</button>
+    <button id="test">Test connection</button>
+
+    <div id="status" class="status" hidden></div>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

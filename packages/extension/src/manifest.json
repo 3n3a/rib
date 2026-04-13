@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "rib — Requests In Browser",
+  "version": "0.1.0",
+  "description": "Execute fetch() requests from a CLI using your browser's logged-in session.",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "scripting",
+    "tabs",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "rib",
+    "default_popup": "options.html"
+  }
+}
