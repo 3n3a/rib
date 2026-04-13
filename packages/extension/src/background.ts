@@ -6,8 +6,9 @@ import {
   type WsFromExtension,
 } from "@rib/protocol";
 import { loadSettings, onSettingsChanged, type RibSettings } from "./settings";
-import { findTabForOrigin, openTabForOrigin } from "./tabs";
+import { findTabForOrigin, openTabForOrigin, waitForTabComplete } from "./tabs";
 import { pageFetch } from "./pageFetch";
+import { renderPage } from "./renderPage";
 
 let ws: WebSocket | null = null;
 let reconnectAttempt = 0;
@@ -120,6 +121,9 @@ async function handleRibRequest(req: RibRequest): Promise<void> {
 }
 
 async function executeRequest(req: RibRequest): Promise<RibResponse> {
+  if (req.mode === "render") {
+    return runRender(req);
+  }
   if (req.context === "background") {
     return runInBackground(req);
   }
@@ -244,6 +248,116 @@ async function runInPage(req: RibRequest): Promise<RibResponse> {
       headers: result.headers,
       body: result.body,
       bodyEncoding: result.bodyEncoding,
+    };
+  } finally {
+    if (openedTabId != null && s.closeAutoOpenedTabs) {
+      chrome.tabs.remove(openedTabId).catch(() => {});
+    }
+  }
+}
+
+async function runRender(req: RibRequest): Promise<RibResponse> {
+  const s = await settings();
+  const startedAt = Date.now();
+  const budget = req.timeoutMs;
+
+  // Prefer an existing tab already on the exact URL (normalized).
+  const wantedUrl = (() => {
+    try {
+      return new URL(req.url).toString();
+    } catch {
+      return req.url;
+    }
+  })();
+  const tabs = await chrome.tabs.query({});
+  const reused: chrome.tabs.Tab | null =
+    tabs.find((t) => {
+      if (t.status !== "complete" || !t.url) return false;
+      try {
+        return new URL(t.url).toString() === wantedUrl;
+      } catch {
+        return false;
+      }
+    }) ?? null;
+
+  let tab: chrome.tabs.Tab | null = reused;
+  let openedTabId: number | null = null;
+
+  if (!tab) {
+    try {
+      const created = await chrome.tabs.create({ url: req.url, active: false });
+      openedTabId = created.id ?? null;
+      if (created.id == null) throw new Error("tab had no id");
+      const loadBudget = Math.min(budget - (Date.now() - startedAt), 20_000);
+      await waitForTabComplete(created.id, Math.max(1_000, loadBudget));
+      tab = await chrome.tabs.get(created.id);
+    } catch (err) {
+      if (openedTabId != null && s.closeAutoOpenedTabs) {
+        chrome.tabs.remove(openedTabId).catch(() => {});
+      }
+      return {
+        id: req.id,
+        ok: false,
+        error: { code: "TAB_LOAD_FAILED", message: (err as Error).message },
+      };
+    }
+  }
+
+  if (tab?.id == null) {
+    return {
+      id: req.id,
+      ok: false,
+      error: { code: "INTERNAL", message: "Render target tab has no id" },
+    };
+  }
+
+  const remaining = Math.max(500, budget - (Date.now() - startedAt));
+  try {
+    const [execResult] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: "MAIN",
+      func: renderPage,
+      args: [
+        {
+          waitMs: req.renderWaitMs,
+          waitFor: req.renderWaitFor,
+          maxWaitMs: remaining,
+        },
+      ],
+    });
+    const result = execResult?.result as
+      | Awaited<ReturnType<typeof renderPage>>
+      | undefined;
+    if (!result) {
+      return {
+        id: req.id,
+        ok: false,
+        error: { code: "INTERNAL", message: "renderPage returned nothing" },
+      };
+    }
+    const warnHeader = result.error
+      ? { "x-rib-render-warning": result.error }
+      : {};
+    return {
+      id: req.id,
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "x-rib-rendered": "1",
+        "x-rib-waited-ms": String(result.waitedMs),
+        "x-rib-shadow-roots": String(result.shadowRootCount ?? 0),
+        ...warnHeader,
+      },
+      body: result.html,
+      bodyEncoding: "utf8",
+    };
+  } catch (err) {
+    return {
+      id: req.id,
+      ok: false,
+      error: { code: "FETCH_FAILED", message: (err as Error).message },
     };
   } finally {
     if (openedTabId != null && s.closeAutoOpenedTabs) {

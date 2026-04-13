@@ -195,6 +195,67 @@ rib --bg   https://api.github.com/zen
 | `--bridge <url>` | Bridge HTTP base URL (default from config). |
 | `--json` | Dump the raw `RibResponse` JSON instead of curl-style output. |
 
+### Rendered HTML (`--render`) for SPAs
+
+Some pages ship a near-empty `<body>` and fill in the DOM from JS after load
+(React/Vue/Svelte/Next in client-rendered mode, etc.). A normal fetch sees the
+pre-render HTML. `--render` instead opens a tab, lets the page finish rendering,
+and returns `document.documentElement.outerHTML`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--render` | Return final rendered HTML. Opens a tab for the URL (closed after, unless you disable "close auto-opened tabs" in settings). If a tab is already on the exact URL, it's reused. |
+| `--wait <ms>` | Delay before grabbing HTML. Default 1500 ms when `--render` is set, unless `--wait-for` is also given (then default is 0). Capped by `--timeout`. |
+| `--wait-for <selector>` | Poll every 100 ms until this CSS selector appears in the DOM. The search pierces open shadow roots. Bounded by `--timeout`. |
+
+When both `--wait-for` and `--wait` are given, `--wait` becomes a *post-match
+settle delay* — the selector appears, then rib waits that many additional ms
+so children inside the matched element can finish hydrating. This is often
+the right combo for SPAs that fetch content via multiple async steps:
+
+```bash
+rib --render \
+    --wait-for 'ft-reader-topic-content' \
+    --wait 500 \
+    --timeout 30000 \
+    https://www.servicenow.com/docs/...
+```
+
+Examples:
+```bash
+# Quick default: wait 1.5s after load, then grab HTML
+rib --render https://spa.example.com
+
+# Give a slow SPA 5 seconds to settle
+rib --render --wait 5000 https://spa.example.com
+
+# Wait until a specific element exists (most reliable for SPAs)
+rib --render --wait-for '[data-loaded="true"]' --timeout 15000 https://spa.example.com
+
+# Save to a file
+rib --render --wait-for 'main article' https://spa.example.com -o page.html
+```
+
+Response metadata added in render mode (visible with `-i` or `-v`):
+- `content-type: text/html; charset=utf-8`
+- `x-rib-rendered: 1`
+- `x-rib-waited-ms: <ms actually waited>`
+- `x-rib-shadow-roots: <n>` — number of open shadow roots inlined.
+- `x-rib-render-warning: <message>` if `--wait-for` timed out — the body still
+  contains whatever HTML was present at that moment.
+
+#### Shadow DOM
+
+`--render` serializes **open shadow roots** inline as [declarative shadow DOM](https://developer.mozilla.org/docs/Web/HTML/Element/template#declarative-shadow-dom)
+(`<template shadowrootmode="open">…</template>`), so web-component-based sites
+round-trip correctly and the output is re-hydratable by any modern browser /
+HTML parser. Nested shadow roots are handled recursively, and `--wait-for`
+searches inside shadow trees too.
+
+*Closed* shadow roots are not readable from user-land JavaScript and are
+therefore omitted. (The same is true for any crawler — they cannot see inside
+a `{ mode: "closed" }` shadow root either.)
+
 ### Subcommands
 
 | Command | Purpose |

@@ -30,6 +30,11 @@ export interface ParsedArgs {
   bridgeUrl?: string;
   jsonOut: boolean;
 
+  // Render mode
+  mode: "fetch" | "render";
+  renderWaitMs?: number;
+  renderWaitFor?: string;
+
   // Subcommand (not an HTTP request)
   subcommand?: "serve" | "status" | "token";
   subcommandArgs: string[];
@@ -73,6 +78,14 @@ rib options:
       --bridge <url>             Bridge URL (default from config)
       --json                     Print the RibResponse JSON instead of curl output
   -h, --help                     Show this help
+
+Render mode (final rendered DOM of an SPA):
+      --render                   Return document.documentElement.outerHTML
+                                 after the page renders (opens a tab, closes it).
+      --wait <ms>                Extra delay after load before grabbing HTML
+                                 (default: 1500 when --render is used).
+      --wait-for <selector>      Wait until this CSS selector appears in the DOM
+                                 (polls up to --timeout). Takes precedence over --wait.
 `;
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -91,6 +104,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     context: "page",
     timeoutMs: 30_000,
     jsonOut: false,
+    mode: "fetch",
     subcommandArgs: [],
   };
 
@@ -235,6 +249,18 @@ export function parseArgs(argv: string[]): ParsedArgs {
       case "--json":
         out.jsonOut = true;
         break;
+      case "--render":
+        out.mode = "render";
+        break;
+      case "--wait": {
+        const n = parseInt(needValue(a), 10);
+        if (!Number.isFinite(n) || n < 0) throw new ArgError(`Invalid --wait`);
+        out.renderWaitMs = n;
+        break;
+      }
+      case "--wait-for":
+        out.renderWaitFor = needValue(a);
+        break;
       default:
         if (a.startsWith("-") && a !== "-") {
           throw new ArgError(`Unknown option: ${a}`);
@@ -310,5 +336,8 @@ export async function parsedArgsToRibRequest(
     context: p.context,
     openTabOverride: p.openTabOverride,
     timeoutMs: p.timeoutMs,
+    mode: p.mode,
+    renderWaitMs: p.renderWaitMs,
+    renderWaitFor: p.renderWaitFor,
   };
 }

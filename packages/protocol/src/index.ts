@@ -10,6 +10,9 @@ export type BodyEncoding = z.infer<typeof BodyEncoding>;
 export const FetchContext = z.enum(["page", "background"]);
 export type FetchContext = z.infer<typeof FetchContext>;
 
+export const RequestMode = z.enum(["fetch", "render"]);
+export type RequestMode = z.infer<typeof RequestMode>;
+
 export const RibErrorCode = z.enum([
   "NO_TAB",
   "AUTO_OPEN_DISABLED",
@@ -34,6 +37,9 @@ export const RibRequestSchema = z.object({
   context: FetchContext.default("page"),
   openTabOverride: z.enum(["open", "no-open"]).optional(),
   timeoutMs: z.number().int().positive().default(30_000),
+  mode: RequestMode.default("fetch"),
+  renderWaitMs: z.number().int().nonnegative().optional(),
+  renderWaitFor: z.string().optional(),
 });
 export type RibRequest = z.infer<typeof RibRequestSchema>;
 
